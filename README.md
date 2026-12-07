@@ -34,4 +34,4 @@ Edit the `CONFIG` and `INTENTS` sections at the top of the script in `index.html
 - Support for more languages
 
 ## Author
-Your Name · Class · Roll No.
+Tanmay Dev · ECE 3rd Year · 2400320310189
