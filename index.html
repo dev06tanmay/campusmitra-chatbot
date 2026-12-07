@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Student Support Chatbot</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2033;--mute:#6a7090;--pri:#4f46e5;--pri2:#7c3aed;--bot:#eef0fb;--line:#e3e6f2;--user-ink:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10121c;--card:#191c2b;--ink:#e8eaf6;--mute:#9aa0c3;--bot:#232740;--line:#2a2e48}}
+:root[data-theme="dark"]{--bg:#10121c;--card:#191c2b;--ink:#e8eaf6;--mute:#9aa0c3;--bot:#232740;--line:#2a2e48}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:760px;height:100%;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+header{padding:14px 18px;display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff}
+.logo{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.2);display:grid;place-items:center;font-size:22px}
+header h1{font-size:17px;margin:0}header p{margin:2px 0 0;font-size:12px;opacity:.85}
+#status{margin-left:auto;font-size:11px;background:rgba(255,255,255,.2);padding:4px 9px;border-radius:99px;white-space:nowrap}
+#chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:10px 14px;border-radius:16px;line-height:1.5;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.bot{background:var(--bot);border-bottom-left-radius:4px;align-self:flex-start}
+.user{background:var(--pri);color:var(--user-ink);border-bottom-right-radius:4px;align-self:flex-end}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:99px;font-size:13px;cursor:pointer}
+.chip:hover{border-color:var(--pri);color:var(--pri)}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+input{flex:1;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px;outline:none}
+input:focus{border-color:var(--pri)}
+button.send{border:0;background:var(--pri);color:#fff;padding:0 18px;border-radius:12px;font-size:15px;cursor:pointer}
+button.send:disabled{opacity:.5}
+.foot{text-align:center;font-size:11px;color:var(--mute);padding:0 12px 8px}
+.dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--mute);animation:b 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.3}40%{opacity:1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">🎓</div>
+    <div><h1 id="title">Student Helper</h1><p>Student Support Chatbot · 24×7 help</p></div>
+    <div id="status">● Online</div>
+  </header>
+  <div id="chat" aria-live="polite"></div>
+  <div class="chips" id="chips"></div>
+  <form id="f">
+    <input id="q" placeholder="Apna sawaal likho… (Hindi / English)" autocomplete="off">
+    <button class="send" id="go" type="submit">Send</button>
+  </form>
+  <div class="foot">Sample college info. Official details ke liye college office se confirm karein.</div>
+</div>
+<script>
+// ====== CONFIG: apne college ki details yahan badlo ======
+const CONFIG = {
+  college: "Your College Name",
+  email: "help@yourcollege.edu",
+  phone: "1800-000-000",
+  hours: "Mon–Sat, 9am–5pm"
+};
+
+// ====== Knowledge base: har topic ke keywords + jawab ======
+const INTENTS = [
+ {id:"fees", kw:["fee","fees","payment","pay","paisa","fine","late","challan","receipt","bharna","bharein"],
+  a:"💳 Fees: Student portal se online pay karein. Last date har mahine ki 10 tareekh hai, uske baad ₹100 per week late fee lagti hai. Receipt portal ke 'Payments' section me mil jayegi."},
+ {id:"scholarship", kw:["scholarship","scholar","chhatravritti","stipend","aid","grant","merit","income"],
+  a:"🏅 Scholarship: Merit (85%+), need-based aur state schemes (SC/ST/OBC) available hain. Portal par 30 Sept se pehle apply karein. Documents: marksheet, income certificate, ID proof."},
+ {id:"exam", kw:["exam","exams","test","paper","result","datesheet","admit","midsem","endsem","revaluation","marks"],
+  a:"📝 Exams: Mid-sem Oct/Mar me aur end-sem Dec/May me hote hain. Datesheet aur admit card portal par aate hain. Result ke baad re-evaluation ke liye 7 din milte hain."},
+ {id:"attendance", kw:["attendance","attend","bunk","leave","75","medical","absent","shortage"],
+  a:"📅 Attendance: Minimum 75% zaroori hai. Medical leave ke liye certificate department office me jama karein."},
+ {id:"hostel", kw:["hostel","room","mess","warden","pg","accommodation","rehna"],
+  a:"🏠 Hostel: Portal par apply karein, rooms merit ke hisab se allot hote hain. Mess aur warden ki details hostel office se milengi."},
+ {id:"library", kw:["library","book","books","pustak","issue","return","reading"],
+  a:"📚 Library: Subah 8 se shaam 8 baje tak khuli rehti hai. ID card par 3 books, 14 din ke liye issue hoti hain."},
+ {id:"placement", kw:["placement","job","internship","intern","resume","cv","interview","company","drive","naukri"],
+  a:"💼 Placement: Placement cell mock interviews, resume review aur August se campus drives karwata hai. Resume ready rakho aur portal par register karo."},
+ {id:"admission", kw:["admission","apply","enrol","enroll","join","prawesh","form","eligibility","cutoff"],
+  a:"🎓 Admission: Portal par online form bharein, documents upload karein (10th/12th marksheet, ID, photo), fir fee jama karke confirmation lein."},
+ {id:"documents", kw:["id","card","certificate","bonafide","marksheet","document","documents","tc","transfer"],
+  a:"🪪 ID card / certificates: Portal par request daalein ya office me form bharein. Bonafide certificate 2–3 working days me ready hota hai."},
+ {id:"stress", kw:["stress","anxiety","depressed","depression","tension","sad","ghabrahat","pressure","akela","lonely","udaas","overthinking"],
+  a:"💙 Main samajh sakta hoon ki ye mushkil ho sakta hai. Please college counsellor ya kisi trusted dost/family member se baat karein. Aap akele nahi ho. Chaho to main ek easy study plan banane me help kar sakta hoon."},
+ {id:"study", kw:["study","padhai","tips","focus","timetable","schedule","plan","concentration","revision","yaad"],
+  a:"⏱️ Study tip: 25 min padhai + 5 min break (Pomodoro). Roz 3 chhote targets rakho, mushkil subject subah padho, aur raat ko 7 ghante neend lo."},
+ {id:"contact", kw:["contact","helpdesk","office","phone","email","call","number","timing","timings","open"],
+  a:() => `📞 Helpdesk: ${CONFIG.email} · ${CONFIG.phone}. Office ${CONFIG.hours}.`}
+];
+const SMALLTALK = [
+ {kw:["hi","hello","hey","hii","namaste","hlo"], a:() => `Namaste! 👋 Main ${CONFIG.college} ka student helper hoon. Fees, exams, scholarship, hostel ya placements — kuch bhi pooch sakte ho.`},
+ {kw:["thanks","thank","shukriya","dhanyavad","thx"], a:"Khushi hui help karke! 😊 Aur kuch chahiye to puchna."},
+ {kw:["bye","goodbye","alvida"], a:"Bye! Padhai achhe se karna 📖"},
+ {kw:["who","naam","name","kaun"], a:() => `Main ${CONFIG.college} ka student support chatbot hoon. Mujhe rules aur keyword matching se banaya gaya hai.`}
+];
+const CHIPS=["Fees kaise bharein?","Scholarship apply","Exam schedule","Hostel info","Attendance rules","Placement help","Study tips","Stress ho raha hai"];
+
+// ====== Matching logic ======
+let lastIntent = null;
+const norm = s => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g," ").split(/\s+/).filter(Boolean);
+// chhoti spelling mistakes (1 letter) bhi pakad leta hai
+function close(a,b){
+  if(a===b) return true;
+  if(a.length<4||b.length<4) return false;
+  if(Math.abs(a.length-b.length)>1) return false;
+  let i=0,j=0,miss=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){i++;j++;continue}
+    if(++miss>1) return false;
+    if(a.length>b.length) i++; else if(b.length>a.length) j++; else {i++;j++}
+  }
+  return miss+(a.length-i)+(b.length-j)<=1;
+}
+function score(words,kws){
+  let s=0;
+  for(const w of words) for(const k of kws) if(close(w,k)) {s+=1;break}
+  return s;
+}
+function reply(text){
+  const words=norm(text);
+  for(const t of SMALLTALK){ if(words.length<=3 && score(words,t.kw)>0) return typeof t.a==="function"?t.a():t.a }
+  let best=null,top=0;
+  for(const it of INTENTS){const s=score(words,it.kw); if(s>top){top=s;best=it}}
+  if(best){ lastIntent=best.id; return typeof best.a==="function"?best.a():best.a }
+  // follow-up jaise "aur batao" / "kab tak"
+  if(lastIntent && /\b(aur|more|kab|kaise|how|when|details)\b/i.test(text)){
+    return `Is topic par aur details ke liye ${CONFIG.email} par mail karein ya ${CONFIG.phone} par call karein (${CONFIG.hours}).`;
+  }
+  return `Mujhe iska pakka jawab nahi pata. 🙏 Aap ${CONFIG.email} par mail karein ya ${CONFIG.phone} par call karein. Main fees, exams, scholarship, hostel, attendance ya placements me help kar sakta hoon.`;
+}
+
+// ====== UI ======
+const chat=document.getElementById('chat'),f=document.getElementById('f'),q=document.getElementById('q'),go=document.getElementById('go');
+function add(text,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
+function ask(text){
+  add(text,'user'); go.disabled=true;
+  const t=document.createElement('div');t.className='msg bot';t.innerHTML='<span class="dots"><span></span><span></span><span></span></span>';
+  chat.appendChild(t);chat.scrollTop=chat.scrollHeight;
+  setTimeout(()=>{t.textContent=reply(text);go.disabled=false;q.focus();chat.scrollTop=chat.scrollHeight},500);
+}
+f.addEventListener('submit',e=>{e.preventDefault();const v=q.value.trim();if(!v)return;q.value='';ask(v)});
+const ch=document.getElementById('chips');
+CHIPS.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=c;b.onclick=()=>ask(c);ch.appendChild(b)});
+document.getElementById('title').textContent=CONFIG.college+" Helper";
+add(`Namaste! 👋 Main ${CONFIG.college} ka student support chatbot hoon. Fees, exams, scholarship, hostel, placements ya study tips — kuch bhi poochiye!`,'bot');
+</script>
+</body>
+</html>
